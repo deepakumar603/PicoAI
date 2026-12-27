@@ -51,19 +51,33 @@ validate the trained adapter against the source documents before relying on it.
 
 Use `--help` to see data selection, training, PDF chunking, and Q&A options.
 
-After training, enable the adapter in `.env`:
+Set `ADAPTER_REPO_ID` in `.env` to your Hugging Face model repository. The API
+loads the adapter from this repository at startup.
+
+To upload a newly trained adapter to the configured repository, use
+`--push-to-hub`:
 
 ```bash
-ADAPTER_PATH=adapters/pico-lora
+python scripts/train_lora.py \
+  --output-dir adapters/pico-lora \
+  --push-to-hub
 ```
 
-Restart the API to load the adapter. The adapter contains only the LoRA weights;
-`MODEL_ID` must point to the same base model used during training.
-`ADAPTER_PATH` is a local directory (relative paths are resolved from the
-directory where you start the API) and must contain `adapter_config.json` and
-`adapter_model.safetensors` or `adapter_model.bin`. If you see a Hugging Face
-401 for this path, verify that the directory exists there or set an absolute
-path in `.env`.
+For private repositories, provide a write-enabled `HF_TOKEN` (or
+`HUGGINGFACE_API_KEY`) in `.env` or authenticate with `hf auth login`. Do not
+commit the token. Uploading writes the final adapter weights and tokenizer to
+the repository; intermediate optimizer and training checkpoint files are not
+uploaded.
+
+Restart the API to load the adapter. Hugging Face downloads it into its local
+cache on first use; the adapter does not need to be checked into Git or present
+in the project directory. The model cache still uses local disk space. The
+adapter contains only LoRA weights, so `MODEL_ID` must point to the same base
+model used during training.
+
+For local-only use, `ADAPTER_PATH` still accepts a directory containing
+`adapter_config.json` and `adapter_model.safetensors` or `adapter_model.bin`.
+Set only one of `ADAPTER_PATH` and `ADAPTER_REPO_ID`.
 
 ## Live lookup for freshness-sensitive questions
 

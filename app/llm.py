@@ -49,26 +49,8 @@ class PicoModel:
             dtype=self.dtype,
             low_cpu_mem_usage=True,
         )
-        if settings.adapter_path:
-            adapter_path = Path(settings.adapter_path).expanduser()
-            if not adapter_path.is_absolute():
-                adapter_path = adapter_path.resolve()
-            if not (
-                (adapter_path / "adapter_config.json").is_file()
-                and (
-                    (adapter_path / "adapter_model.safetensors").is_file()
-                    or (adapter_path / "adapter_model.bin").is_file()
-                )
-            ):
-                raise FileNotFoundError(
-                    f"LoRA adapter not found or incomplete at '{adapter_path}'. "
-                    "Set ADAPTER_PATH to the local directory containing "
-                    "adapter_config.json and adapter_model.safetensors (or adapter_model.bin)."
-                )
-
-            from peft import PeftModel
-
-            self.model = PeftModel.from_pretrained(self.model, str(adapter_path))
+        if settings.adapter_path or settings.adapter_repo_id:
+            self.model = load_adapter(self.model, settings)
 
         self.model.to(self.device)
         self.model.eval()
@@ -79,7 +61,7 @@ class PicoModel:
     def info(self) -> dict[str, str | None]:
         return {
             "model_id": self.settings.model_id,
-            "adapter_path": self.settings.adapter_path or None,
+            "adapter_path": self.settings.adapter_repo_id or self.settings.adapter_path or None,
             "device": self.device,
             "dtype": str(self.dtype).replace("torch.", ""),
         }
@@ -224,3 +206,34 @@ class PicoModel:
             kwargs["temperature"] = temperature
             kwargs["top_p"] = top_p
         return kwargs
+
+
+def load_adapter(model: torch.nn.Module, settings: Settings) -> torch.nn.Module:
+    if settings.adapter_path and settings.adapter_repo_id:
+        raise ValueError("Set only one of ADAPTER_PATH or ADAPTER_REPO_ID")
+
+    from peft import PeftModel
+
+    if settings.adapter_repo_id:
+        return PeftModel.from_pretrained(
+            model,
+            settings.adapter_repo_id,
+            token=settings.hf_token or None,
+        )
+
+    adapter_path = Path(settings.adapter_path).expanduser()
+    if not adapter_path.is_absolute():
+        adapter_path = adapter_path.resolve()
+    if not (
+        (adapter_path / "adapter_config.json").is_file()
+        and (
+            (adapter_path / "adapter_model.safetensors").is_file()
+            or (adapter_path / "adapter_model.bin").is_file()
+        )
+    ):
+        raise FileNotFoundError(
+            f"LoRA adapter not found or incomplete at '{adapter_path}'. "
+            "Set ADAPTER_PATH to the local directory containing "
+            "adapter_config.json and adapter_model.safetensors (or adapter_model.bin)."
+        )
+    return PeftModel.from_pretrained(model, str(adapter_path))

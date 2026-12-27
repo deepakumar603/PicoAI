@@ -10,6 +10,8 @@ import torch
 from datasets import Dataset, load_dataset
 from peft import LoraConfig, TaskType, get_peft_model
 from pypdf import PdfReader
+from pydantic import AliasChoices, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
@@ -19,6 +21,16 @@ from transformers import (
     Trainer,
     TrainingArguments,
 )
+
+
+class HubSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    adapter_repo_id: str = ""
+    hf_token: str = Field(
+        default="",
+        validation_alias=AliasChoices("HF_TOKEN", "HUGGINGFACE_API_KEY"),
+    )
 
 
 def parse_args() -> argparse.Namespace:
@@ -33,6 +45,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--data-dir", default="data", help="Folder to scan for JSON and JSONL files")
     parser.add_argument("--pdf-dir", help="Optional folder to scan recursively for PDFs")
     parser.add_argument("--output-dir", default="adapters/pico-lora")
+    parser.add_argument(
+        "--push-to-hub",
+        action="store_true",
+        help="Upload the trained adapter and tokenizer to the Hugging Face Hub",
+    )
     parser.add_argument("--system-prompt", default="")
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--batch-size", type=int, default=1)
@@ -64,6 +81,15 @@ def resolve_dtype(name: str) -> torch.dtype:
     if torch.cuda.is_available() or torch.backends.mps.is_available():
         return torch.float16
     return torch.float32
+
+
+def resolve_hub_repo_id(push_to_hub: bool, configured_repo_id: str) -> str | None:
+    if not push_to_hub:
+        return None
+    repo_id = configured_repo_id.strip()
+    if not repo_id:
+        raise ValueError("Set ADAPTER_REPO_ID in .env before using --push-to-hub")
+    return repo_id
 
 
 def resolve_messages(example: dict[str, object], system_prompt: str) -> list[dict[str, str]]:
@@ -280,6 +306,8 @@ def generate_qa_pairs(
 
 def main() -> None:
     args = parse_args()
+    settings = HubSettings()
+    hub_repo_id = resolve_hub_repo_id(args.push_to_hub, settings.adapter_repo_id)
     if args.max_length < 2 or args.pdf_chunk_tokens < 1 or args.qa_per_chunk < 1:
         raise ValueError("--max-length must be at least 2; PDF chunk and Q&A counts must be positive")
     if not 0 <= args.test_size < 1:
@@ -476,6 +504,10 @@ def main() -> None:
     trainer.save_model(str(output_dir))
     tokenizer.save_pretrained(str(output_dir))
     print(f"LoRA adapter saved to {output_dir}")
+    if hub_repo_id is not None:
+        trainer.model.push_to_hub(hub_repo_id, token=settings.hf_token or None)
+        tokenizer.push_to_hub(hub_repo_id, token=settings.hf_token or None)
+        print(f"LoRA adapter uploaded to https://huggingface.co/{hub_repo_id}")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,26 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from scripts.train_lora import parse_qa_pairs, select_dataset_paths
+from scripts.train_lora import (
+    parse_qa_pairs,
+    resolve_hub_repo_id,
+    select_dataset_paths,
+)
+
+
+class ResolveHubRepoIdTests(unittest.TestCase):
+    def test_uses_configured_repo_id_for_upload(self) -> None:
+        self.assertEqual(
+            resolve_hub_repo_id(True, " test-org/test-adapter "),
+            "test-org/test-adapter",
+        )
+
+    def test_requires_repo_id_when_upload_is_enabled(self) -> None:
+        with self.assertRaisesRegex(ValueError, "ADAPTER_REPO_ID"):
+            resolve_hub_repo_id(True, "")
+
+    def test_does_not_require_repo_id_when_upload_is_disabled(self) -> None:
+        self.assertIsNone(resolve_hub_repo_id(False, ""))
 
 
 class ParseQAPairsTests(unittest.TestCase):

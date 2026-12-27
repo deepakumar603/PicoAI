@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,6 +9,11 @@ class Settings(BaseSettings):
 
     model_id: str = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
     adapter_path: str = ""
+    adapter_repo_id: str = ""
+    hf_token: str = Field(
+        default="",
+        validation_alias=AliasChoices("HF_TOKEN", "HUGGINGFACE_API_KEY"),
+    )
     tavily_api_key: str = ""
     system_prompt: str = (
         "You are Pico, a concise assistant. Answer the user's request directly. "
